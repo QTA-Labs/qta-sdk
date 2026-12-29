@@ -21,3 +21,25 @@ arbitrary input states. The target basis is RZ, SX, X and CX.
 This development version implements a baseline for local experiments.
 It does not submit hardware jobs or claim improvements over repeated O3.
 The package is installed from this checkout. No registry release is required.
+
+## Optional selector contract v1
+
+The original optimize(circuit) path still streams candidates. To use a
+local selector, pass three keyword arguments to optimize.
+
+- `verify(original, compiled)` receives circuit copies and returns a Python
+  bool. The caller must handle layouts, ancillary wires and phase semantics.
+- `budget_ns` is a positive uint64 cumulative compilation and verification
+  budget. A running trial can overrun it. Late trials cannot win. The
+  selector call itself is outside this budget.
+- `selector(trials, budget_ns)` receives immutable Trial records with
+  metrics, cumulative_ns and verified. Return a zero-based index or None.
+
+With this interface the SDK retains compiled candidates in memory. It
+rejects invalid indices and raises NoCandidateError for abstention, late
+or unverified choices. The caller may retain the source on failure.
+Result.audit records the timed trials. No circuits are sent to the selector.
+
+## License
+
+[Apache License 2.0](LICENSE)
