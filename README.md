@@ -43,3 +43,12 @@ Result.audit records the timed trials. No circuits are sent to the selector.
 ## License
 
 [Apache License 2.0](LICENSE)
+
+### Optional local compiler
+
+In verified mode, pass a trusted callable as `compiler=`. Its arguments
+are copies of the input circuit and topology, the requested seed and the
+zero-based trial number. Return a Qiskit circuit with its layout in the
+RZ/SX/X/CX basis. The SDK checks gate names and directed CX edges before
+calling the verifier. These checks do not prove semantic equivalence.
+The compiler runs locally and can see the circuit, unlike the selector.

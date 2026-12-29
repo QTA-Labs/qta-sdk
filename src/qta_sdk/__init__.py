@@ -22,6 +22,13 @@ class Trial:
     verified: bool
 
 
+class Compiler(Protocol):
+    def __call__(self, source: QuantumCircuit, topology: CouplingMap | None,
+                 seed: int, step: int) -> QuantumCircuit:
+        """Compile a copy to the SDK basis, including its final layout."""
+        ...
+
+
 class Selector(Protocol):
     def __call__(self, trials: tuple[Trial, ...], budget_ns: int) -> int | None:
         """Return the index of a verified in-budget trial, or None."""
@@ -53,13 +60,15 @@ class Optimizer:
 
     def optimize(self, circuit: QuantumCircuit, *, selector: Selector | None = None,
                  verify: Callable[[QuantumCircuit, QuantumCircuit], bool] | None = None,
-                 budget_ns: int | None = None) -> Result:
+                 budget_ns: int | None = None, compiler: Compiler | None = None) -> Result:
         """Rank by CX count, depth and seed or use an explicit verified selector."""
         if circuit.num_clbits or circuit.parameters or not circuit.num_qubits:
             raise ValueError("Expected a bound circuit with qubits and no classical bits")
         if any(op.name in {"measure", "reset", "initialize", "delay", "store"}
                or op.is_control_flow() for op in circuit.data):
             raise ValueError("Only static gate circuits are supported")
+        if compiler is not None and (not callable(compiler) or selector is None):
+            raise ValueError("A custom compiler requires verified selection")
         if selector is None:
             if verify is not None or budget_ns is not None:
                 raise ValueError("Verification and budget require a selector")
@@ -71,10 +80,25 @@ class Optimizer:
         circuits = []
         start = perf_counter_ns()
         best = None
-        for seed in self.seeds:
-            out = transpile(circuit, basis_gates=["rz", "sx", "x", "cx"],
-                            coupling_map=self.coupling_map, optimization_level=3,
-                            seed_transpiler=seed, qubits_initially_zero=False)
+        for step, seed in enumerate(self.seeds):
+            if compiler is None:
+                out = transpile(circuit, basis_gates=["rz", "sx", "x", "cx"],
+                                coupling_map=self.coupling_map, optimization_level=3,
+                                seed_transpiler=seed, qubits_initially_zero=False)
+            else:
+                from copy import deepcopy
+                out = compiler(circuit.copy(), deepcopy(self.coupling_map), seed, step)
+                if (not isinstance(out, QuantumCircuit) or out.num_clbits or out.parameters
+                        or out.num_qubits < circuit.num_qubits
+                        or set(out.count_ops()) - {"rz", "sx", "x", "cx", "barrier"}):
+                    raise ValueError("Unsupported compiler output")
+                if self.coupling_map is not None:
+                    edges = set(self.coupling_map.get_edges())
+                    if out.num_qubits > self.coupling_map.size() or any(
+                        tuple(out.find_bit(q).index for q in inst.qubits) not in edges
+                        for inst in out.data if inst.name == "cx"
+                    ):
+                        raise ValueError("Compiler output violates connectivity")
             metrics = Metrics(out.count_ops().get("cx", 0), out.depth(), seed)
             trials.append(metrics)
             if selector is not None:

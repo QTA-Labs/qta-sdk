@@ -53,3 +53,25 @@ class SelectorTests(unittest.TestCase):
         result = self.choose(0, verify)
         self.assertEqual(len(self.source.data), 1)
         self.assertEqual(result.circuit.count_ops()["cx"], 1)
+
+    def test_compiler_requires_verification(self):
+        with self.assertRaises(ValueError):
+            self.optimizer.optimize(self.source, compiler=lambda *_: self.source)
+
+    def test_compiler_validates_output(self):
+        from qiskit.transpiler import CouplingMap
+        graph = CouplingMap.from_line(3)
+        optimizer = Optimizer(seeds=[1], coupling_map=graph)
+        for mode in ("edge", "basis"):
+            def compile_invalid(q, cm, seed, step):
+                q.clear()
+                invalid = QuantumCircuit(3)
+                if mode == "edge":
+                    invalid.cx(0, 2)
+                else:
+                    invalid.h(1)
+                return invalid
+            with self.assertRaises(ValueError):
+                optimizer.optimize(self.source, compiler=compile_invalid, verify=lambda *_: True,
+                                   selector=lambda *_: 0, budget_ns=10**9)
+        self.assertEqual(len(self.source.data), 1)
