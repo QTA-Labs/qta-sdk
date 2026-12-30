@@ -1,5 +1,13 @@
 # QTA SDK
 
+[![Checks](https://github.com/QTA-Labs/qta-sdk/actions/workflows/checks.yml/badge.svg)](https://github.com/QTA-Labs/qta-sdk/actions/workflows/checks.yml)
+
+Run a local search over Qiskit seeds and inspect the winning circuit, its layout and trial metrics.
+
+[Try Studio](https://qta-labs.github.io/qta-studio/) · [SDK](https://github.com/QTA-Labs/qta-sdk) · [Benchmarks](https://github.com/QTA-Labs/qta-benchmarks) · [Ask a question](https://github.com/QTA-Labs/qta-studio/discussions)
+
+## Quick start
+
 Local Python prototype for comparing Qiskit optimization-level-3 candidates.
 It runs a fixed set of seeds and selects the smallest CX count, then the
 lowest circuit depth and seed. It needs no credentials or remote service.
